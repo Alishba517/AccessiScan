@@ -1,4 +1,4 @@
-# ♿ AccessiScan – AI Website Accessibility Auditor
+#  AccessiScan – AI Website Accessibility Auditor
 
 **Make Every Website Accessible!**
 
@@ -14,14 +14,14 @@ AccessiScan is an AI-powered web application that analyzes websites to identify 
 - PDF Report Generation.
 - Personal Dashboard and Audit History.
 
-## 🛠️ Technologies
+##  Technologies
 - HTML, CSS, Bootstrap, JavaScript
 - Python and Flask
 - SQLite
 - BeautifulSoup, Playwright and axe-core
 - AI / LLM API
 
-## ⚙️ OS Concepts
+##  OS Concepts
 - **Multithreading:** Running multiple accessibility checks concurrently.
 - **Barrier Synchronization:** Waiting for all checks to finish before generating the final report.
 
