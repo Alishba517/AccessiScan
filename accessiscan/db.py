@@ -338,7 +338,10 @@ def _load_postgres_schema() -> str:
 
 def init_db(db_path: Path | None = None) -> None:
     """Initialise schema and mark any interrupted active jobs as failed (SRS Section 7.2)."""
-    config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("Could not create upload directory %s: %s", config.UPLOAD_DIR, exc)
 
     if config.DB_BACKEND == "postgres" and db_path is None:
         try:
@@ -350,18 +353,20 @@ def init_db(db_path: Path | None = None) -> None:
                 if not existing or existing["tbl"] is None:
                     logger.info("Initialising Supabase PostgreSQL schema and RLS policies from supabase/schema.sql")
                     conn.executescript(_load_postgres_schema())
-                conn.execute(
-                    """
-                    UPDATE audits
-                    SET status = 'failed',
-                        error_code = 'INTERNAL',
-                        error_message = 'Audit was interrupted by a server restart.',
-                        suggested_action = 'Please run the audit again.',
-                        finished_at = ?
-                    WHERE status IN ('queued', 'fetching', 'analyzing', 'aggregating')
-                    """,
-                    (utc_now_iso(),),
-                )
+                # Only clean up interrupted jobs on long-running local servers (not per serverless cold start)
+                if not config.IS_VERCEL:
+                    conn.execute(
+                        """
+                        UPDATE audits
+                        SET status = 'failed',
+                            error_code = 'INTERNAL',
+                            error_message = 'Audit was interrupted by a server restart.',
+                            suggested_action = 'Please run the audit again.',
+                            finished_at = ?
+                        WHERE status IN ('queued', 'fetching', 'analyzing', 'aggregating')
+                        """,
+                        (utc_now_iso(),),
+                    )
         except Exception as exc:
             logger.error("Could not initialise Supabase PostgreSQL database: %s", exc)
             raise
@@ -389,6 +394,7 @@ def check_db_health() -> dict[str, Any]:
     """Return safe database connectivity metadata (never includes credentials or DSN)."""
     info: dict[str, Any] = {
         "backend": config.DB_BACKEND,
+        "runtime": "vercel" if config.IS_VERCEL else "local",
         "database_url_configured": bool(config.DATABASE_URL),
         "connected": False,
     }

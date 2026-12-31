@@ -48,7 +48,12 @@ from accessiscan.validator import (
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    app = Flask(__name__)
+    app = Flask(
+        __name__,
+        template_folder=str(config.BASE_DIR / "templates"),
+        static_folder=str(config.BASE_DIR / "static"),
+        static_url_path="/static",
+    )
     app.config.update(
         SECRET_KEY=config.SECRET_KEY,
         MAX_CONTENT_LENGTH=config.MAX_UPLOAD_SIZE_BYTES + 256 * 1024,
@@ -69,7 +74,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         if "WORKER_BARRIER_TIMEOUT_SECONDS" in test_config:
             config.WORKER_BARRIER_TIMEOUT_SECONDS = test_config["WORKER_BARRIER_TIMEOUT_SECONDS"]
 
-    init_db(config.DB_PATH if config.DB_BACKEND == "sqlite" else None)
+    try:
+        init_db(config.DB_PATH if config.DB_BACKEND == "sqlite" else None)
+    except Exception as exc:
+        if not config.IS_VERCEL:
+            raise
+        app.logger.error("Deferred DB init on Vercel cold start: %s", exc)
 
     # ── Request hooks & Security headers (NFR-04) ───────────────────────────
     @app.before_request

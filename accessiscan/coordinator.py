@@ -208,8 +208,34 @@ class AuditJobManager:
             self._started = True
 
     def enqueue(self, job: dict) -> None:
+        if config.IS_VERCEL:
+            # Serverless runtimes freeze daemon threads after response returns.
+            self.run_sync(job)
+            return
         self.ensure_started()
         self._queue.put(job)
+
+    def run_sync(self, job: dict) -> None:
+        """Run Capture -> 6 parallel worker threads + Barrier -> single DB transaction synchronously."""
+        try:
+            self._execute_job(job, persist_live_updates=False)
+        except Exception as exc:
+            logger.exception("Unhandled error executing audit_id=%s", job.get("audit_id"))
+            audit_id = job.get("audit_id")
+            if audit_id:
+                with db_session() as conn:
+                    conn.execute(
+                        """
+                        UPDATE audits
+                        SET status = 'failed', error_code = 'INTERNAL',
+                            error_message = ?, suggested_action = 'Please retry the audit.',
+                            finished_at = ?
+                        WHERE id = ?
+                        """,
+                        (f"Unexpected engine error: {exc}", utc_now_iso(), audit_id),
+                    )
+        finally:
+            self.clear_cancel(job.get("audit_id", -1))
 
     def cancel(self, audit_id: int) -> None:
         with self._cancel_lock:
@@ -247,7 +273,7 @@ class AuditJobManager:
                 self.clear_cancel(job.get("audit_id", -1))
                 self._queue.task_done()
 
-    def _execute_job(self, job: dict) -> None:
+    def _execute_job(self, job: dict, persist_live_updates: bool = True) -> None:
         audit_id: int = job["audit_id"]
         source_type: str = job["source_type"]
         target: str = job["target"]
@@ -259,11 +285,13 @@ class AuditJobManager:
             return
 
         # Stage 1: Fetch / Capture snapshot
-        with db_session() as conn:
-            conn.execute(
-                "UPDATE audits SET status = 'fetching', progress_pct = 15, started_at = ? WHERE id = ?",
-                (utc_now_iso(), audit_id),
-            )
+        if persist_live_updates:
+            with db_session() as conn:
+                conn.execute(
+                    "UPDATE audits SET status = 'fetching', progress_pct = 15, started_at = ? WHERE id = ?",
+                    (utc_now_iso(), audit_id),
+                )
+        started_iso = utc_now_iso()
 
         try:
             external_css: list[str] = []
@@ -312,29 +340,30 @@ class AuditJobManager:
 
         # Stage 2: Parallel worker analysis with Barrier(N+1)
         workers = default_workers()
-        with db_session() as conn:
-            conn.execute(
-                """
-                UPDATE audits
-                SET status = 'analyzing', progress_pct = 30, page_title = ?, final_url = ?,
-                    http_status = ?, content_bytes = ?, warning_message = ?, not_tested_notes = ?
-                WHERE id = ?
-                """,
-                (
-                    snapshot.page_title or final_url,
-                    final_url,
-                    http_status,
-                    content_bytes,
-                    " ".join(warnings) if warnings else None,
-                    json.dumps(list(snapshot.not_tested)),
-                    audit_id,
-                ),
-            )
-            for w in workers:
+        if persist_live_updates:
+            with db_session() as conn:
                 conn.execute(
-                    "INSERT INTO check_runs (audit_id, worker, status) VALUES (?, ?, 'pending')",
-                    (audit_id, w.name),
+                    """
+                    UPDATE audits
+                    SET status = 'analyzing', progress_pct = 30, page_title = ?, final_url = ?,
+                        http_status = ?, content_bytes = ?, warning_message = ?, not_tested_notes = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        snapshot.page_title or final_url,
+                        final_url,
+                        http_status,
+                        content_bytes,
+                        " ".join(warnings) if warnings else None,
+                        json.dumps(list(snapshot.not_tested)),
+                        audit_id,
+                    ),
                 )
+                for w in workers:
+                    conn.execute(
+                        "INSERT INTO check_runs (audit_id, worker, status) VALUES (?, ?, 'pending')",
+                        (audit_id, w.name),
+                    )
 
         progress_lock = threading.Lock()
         completed_counter = {"n": 0}
@@ -349,6 +378,8 @@ class AuditJobManager:
             issues_found: int,
             error: str | None,
         ) -> None:
+            if not persist_live_updates:
+                return
             with db_session() as conn:
                 conn.execute(
                     """
@@ -365,11 +396,11 @@ class AuditJobManager:
                         pct = 30 + int((completed_counter["n"] / len(workers)) * 55)
                     conn.execute("UPDATE audits SET progress_pct = ? WHERE id = ?", (pct, audit_id))
 
-        done, failed, _timings, barrier_ms, barrier_iso = run_checks_with_barrier(
+        done, failed, timings, barrier_ms, barrier_iso = run_checks_with_barrier(
             snapshot=snapshot,
             workers=workers,
             timeout=config.WORKER_BARRIER_TIMEOUT_SECONDS,
-            on_worker_update=update_worker_row,
+            on_worker_update=update_worker_row if persist_live_updates else None,
         )
 
         if self.is_cancelled(audit_id):
@@ -382,10 +413,35 @@ class AuditJobManager:
         final_status = "completed_partial" if is_partial else "completed"
 
         with db_session() as conn:
-            conn.execute(
-                "UPDATE audits SET status = 'aggregating', progress_pct = 92 WHERE id = ?",
-                (audit_id,),
-            )
+            if not persist_live_updates:
+                conn.execute("DELETE FROM check_runs WHERE audit_id = ?", (audit_id,))
+                for w in workers:
+                    tinfo = timings.get(w.name, {})
+                    conn.execute(
+                        """
+                        INSERT INTO check_runs (
+                            audit_id, worker, thread_name, status, started_at,
+                            finished_at, duration_ms, issues_found, error
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            audit_id,
+                            w.name,
+                            tinfo.get("thread_name"),
+                            tinfo.get("status", "failed"),
+                            tinfo.get("started_at"),
+                            tinfo.get("finished_at"),
+                            tinfo.get("duration_ms"),
+                            tinfo.get("issues_found", 0),
+                            tinfo.get("error"),
+                        ),
+                    )
+            else:
+                conn.execute(
+                    "UPDATE audits SET status = 'aggregating', progress_pct = 92 WHERE id = ?",
+                    (audit_id,),
+                )
             # Clear prior rule_results / issues defensively (never half-saved)
             conn.execute("DELETE FROM rule_results WHERE audit_id = ?", (audit_id,))
             conn.execute("DELETE FROM issues WHERE audit_id = ?", (audit_id,))
@@ -440,11 +496,33 @@ class AuditJobManager:
                 """
                 UPDATE audits
                 SET status = ?, score = ?, is_partial = ?,
+                    page_title = COALESCE(?, page_title),
+                    final_url = COALESCE(?, final_url),
+                    http_status = COALESCE(?, http_status),
+                    content_bytes = COALESCE(?, content_bytes),
+                    warning_message = COALESCE(?, warning_message),
+                    not_tested_notes = COALESCE(?, not_tested_notes),
+                    started_at = COALESCE(started_at, ?),
                     barrier_released_at = ?, barrier_duration_ms = ?,
                     progress_pct = 100, finished_at = ?
                 WHERE id = ?
                 """,
-                (final_status, score, is_partial, barrier_iso, barrier_ms, utc_now_iso(), audit_id),
+                (
+                    final_status,
+                    score,
+                    is_partial,
+                    snapshot.page_title or final_url,
+                    final_url,
+                    http_status,
+                    content_bytes,
+                    " ".join(warnings) if warnings else None,
+                    json.dumps(list(snapshot.not_tested)),
+                    started_iso,
+                    barrier_iso,
+                    barrier_ms,
+                    utc_now_iso(),
+                    audit_id,
+                ),
             )
 
 

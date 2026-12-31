@@ -13,7 +13,11 @@ BASE_DIR = Path(__file__).resolve().parent
 # Load environment variables from AccessiScan/.env (never hardcoded, never committed)
 load_dotenv(BASE_DIR / ".env", override=False)
 
-DATA_DIR = Path(os.environ.get("ACCESSISCAN_DATA_DIR", BASE_DIR / "instance"))
+# Detect Vercel serverless runtime (read-only project dir; only /tmp is writable)
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+_default_data_dir = Path("/tmp/accessiscan") if IS_VERCEL else (BASE_DIR / "instance")
+DATA_DIR = Path(os.environ.get("ACCESSISCAN_DATA_DIR", _default_data_dir))
 DB_PATH = Path(os.environ.get("ACCESSISCAN_DB_PATH", DATA_DIR / "accessiscan.db"))
 UPLOAD_DIR = DATA_DIR / "uploads"
 
@@ -36,7 +40,8 @@ else:
 
 # Security & Sessions (FR-01 to FR-04)
 SECRET_KEY = os.environ.get("ACCESSISCAN_SECRET_KEY") or secrets.token_hex(32)
-SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes")
+_secure_env = os.environ.get("SESSION_COOKIE_SECURE", "").strip().lower()
+SESSION_COOKIE_SECURE = (_secure_env in ("1", "true", "yes")) if _secure_env else IS_VERCEL
 SESSION_LIFETIME_HOURS = 24
 MIN_PASSWORD_LENGTH = 10
 LOGIN_MAX_FAILURES = 5
