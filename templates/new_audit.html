@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}New Audit{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>New website audit</h1>
+    <p class="page-subtitle">Submit a single public URL or upload a UTF-8 HTML file. All six check categories run in parallel threads with barrier synchronization.</p>
+  </div>
+</div>
+
+{% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('new_audit') }}" enctype="multipart/form-data" class="card" id="new-audit-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="mode" id="audit-mode-input" value="{{ active_tab }}">
+
+  <div class="tab-bar" role="tablist" aria-label="Audit input method">
+    <button type="button" role="tab" class="tab-btn {% if active_tab == 'url' %}active{% endif %}" data-audit-tab="url" aria-selected="{{ 'true' if active_tab == 'url' else 'false' }}" aria-controls="panel-url">
+      Audit a live URL
+    </button>
+    <button type="button" role="tab" class="tab-btn {% if active_tab == 'upload' %}active{% endif %}" data-audit-tab="upload" aria-selected="{{ 'true' if active_tab == 'upload' else 'false' }}" aria-controls="panel-upload">
+      Upload an HTML file
+    </button>
+  </div>
+
+  <!-- URL Panel -->
+  <div id="panel-url" role="tabpanel" {% if active_tab != 'url' %}hidden{% endif %}>
+    <div class="field">
+      <label for="audit-url-input">Website URL</label>
+      <input id="audit-url-input" name="url" type="url" class="input input-mono" placeholder="https://example.org" maxlength="2048" value="{{ url_val }}">
+      <div class="field-hint">Only public http:// or https:// URLs (max 2,048 characters). Private, loopback, link-local, and cloud metadata IPs are blocked on DNS resolution and every redirect.</div>
+    </div>
+    <div id="url-validation-result" class="alert alert-info" role="status" hidden></div>
+    <button type="button" class="btn btn-outline btn-sm" id="validate-url-btn">Validate URL</button>
+  </div>
+
+  <!-- Upload Panel -->
+  <div id="panel-upload" role="tabpanel" {% if active_tab != 'upload' %}hidden{% endif %}>
+    <div class="field">
+      <label for="project-name-input">Project name (for history grouping)</label>
+      <input id="project-name-input" name="project_name" type="text" class="input" placeholder="e.g. university-admissions" value="{{ project_val }}">
+    </div>
+    <div class="dropzone" id="upload-dropzone">
+      <p style="margin:0 0 12px; font-weight:700; color:var(--primary);">Drag and drop your .html or .htm file here</p>
+      <input id="html-file-input" name="html_file" type="file" accept=".html,.htm,text/html" class="sr-only">
+      <button type="button" class="btn btn-outline btn-sm" id="browse-files-btn">Browse files</button>
+      <div id="upload-file-name" class="field-hint" style="margin-top:10px;">Supported: UTF-8 .html and .htm files up to 2 MB.</div>
+    </div>
+    <div class="alert alert-warning" style="margin-top:14px;">
+      <span><strong>Incomplete-resources notice:</strong> Uploaded HTML files are audited with scripts and network access disabled. Linked external stylesheets or images may be unavailable, so contrast and image results can be incomplete.</span>
+    </div>
+  </div>
+
+  <fieldset style="border:none; padding:0; margin:22px 0 0;">
+    <legend class="field-label">Viewport preset</legend>
+    <div class="vp-group">
+      {% for key, vp in viewports.items() %}
+        <label class="vp-option">
+          <input type="radio" name="viewport" value="{{ key }}" {% if viewport_val == key %}checked{% endif %}>
+          <span>{{ vp.label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <div style="margin-top:24px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+    <button type="submit" class="btn btn-accent">Run Audit</button>
+    <span class="muted" style="font-size:12px;">Limit: 10 audits/hour · 1 running audit at a time · No AI calls made</span>
+  </div>
+</form>
+
+<section class="card" style="margin-top:20px;" aria-labelledby="checks-heading">
+  <h2 id="checks-heading" class="card-title">What the 6 parallel worker threads check</h2>
+  <div class="check-chip-grid">
+    {% for c in category_meta %}
+      <div class="check-chip">
+        <span class="check-dot" aria-hidden="true"></span>
+        <span>{{ c.label }} <span class="mono-sm muted">({{ c.wcag }})</span></span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

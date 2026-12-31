@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Trend — {{ website.display_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Score trend &amp; comparison</h1>
+    <p class="page-subtitle mono-sm">{{ website.display_name }} · {{ audits | length }} completed audit(s)</p>
+  </div>
+  <a href="{{ url_for('new_audit', tab=website.source_type, url=latest_audit.submitted_target if latest_audit and website.source_type == 'url' else '') }}" class="btn btn-accent btn-sm">Re-audit target</a>
+</div>
+
+{% if viewport_warning %}
+  <div class="alert alert-warning" role="status">{{ viewport_warning }}</div>
+{% endif %}
+{% if version_warning %}
+  <div class="alert alert-warning" role="status">{{ version_warning }}</div>
+{% endif %}
+
+{% if latest_audit and base_audit %}
+  {% set delta = (latest_audit.score - base_audit.score) if (latest_audit.score is not none and base_audit.score is not none) else None %}
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Latest score</div>
+      <div class="kpi-value">{{ latest_audit.score if latest_audit.score is not none else "—" }}</div>
+      <div class="kpi-sub">
+        {% if delta is not none %}
+          {% if delta > 0 %}+{{ delta }} pts vs previous{% elif delta < 0 %}{{ delta }} pts vs previous{% else %}No change{% endif %}
+        {% endif %}
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Fixed issues</div>
+      <div class="kpi-value" style="color:var(--secondary);">{{ fixed_issues | length }}</div>
+      <div class="kpi-sub">Resolved since previous scan</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">New issues</div>
+      <div class="kpi-value" style="color:var(--error);">{{ new_issues | length }}</div>
+      <div class="kpi-sub">Newly detected findings</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Remaining issues</div>
+      <div class="kpi-value">{{ remaining_issues | length }}</div>
+      <div class="kpi-sub">Matched by SHA-256 fingerprint</div>
+    </div>
+  </section>
+
+  <div class="equal-two-col">
+    <section class="card">
+      <h2 class="card-title">Fixed ({{ fixed_issues | length }})</h2>
+      {% if fixed_issues %}
+        {% for i in fixed_issues %}
+          <div class="worker-row">
+            <div>
+              <strong class="mono-sm">{{ i.rule_id }}</strong>
+              <div class="mono-sm muted">{{ i.selector }}</div>
+            </div>
+            <span class="badge badge-passed">✓ Fixed</span>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted" style="margin:0;">No issues resolved between these two audits.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">New ({{ new_issues | length }})</h2>
+      {% if new_issues %}
+        {% for i in new_issues %}
+          <div class="worker-row">
+            <div>
+              <strong class="mono-sm">{{ i.rule_id }}</strong>
+              <div class="mono-sm muted">{{ i.selector }}</div>
+            </div>
+            <span class="badge badge-critical">✕ New</span>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted" style="margin:0;">No new issues introduced.</p>
+      {% endif %}
+    </section>
+  </div>
+  <p class="muted" style="font-size:12px; margin-bottom:20px;">
+    Note (SRS 4.6): Issue fingerprints hash the rule ID, normalised selector, and normalised snippet. Structural selector changes may cause an existing issue to appear as new and fixed.
+  </p>
+{% elif audits %}
+  <div class="alert alert-info">Run at least two completed audits for this target to view fixed, new, and remaining issue diffs.</div>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">Completed audit snapshots</h2>
+  {% if audits %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Date</th><th>Viewport</th><th>Automated score</th><th>Issues</th><th>Report</th></tr></thead>
+        <tbody>
+          {% for a in audits %}
+            <tr>
+              <td class="mono-sm tabular">{{ a.created_at | fmt_datetime }}</td>
+              <td class="mono-sm muted">{{ a.viewport }}</td>
+              <td class="tabular"><strong>{{ a.score if a.score is not none else '—' }}</strong> / 100</td>
+              <td class="tabular">{{ a.issue_count }}</td>
+              <td><a href="{{ url_for('audit_report', audit_id=a.id) }}">Open report</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted" style="margin:0;">No completed audits recorded yet for this target.</p>
+  {% endif %}
+</section>
+{% endblock %}

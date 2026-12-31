@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Sign in{% endblock %} — AccessiScan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <div class="auth-shell">
+    <section class="auth-brand-panel" aria-label="About AccessiScan">
+      <div class="brand" style="padding-left:0;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </span>
+        <span>AccessiScan</span>
+      </div>
+      <div class="auth-hero">
+        <h1>Make Every Website Accessible.</h1>
+        <p>Audit URLs or HTML files across six parallel WCAG 2.2 AA check categories with barrier synchronization, clear explanations, and fix tracking — fully functional without AI.</p>
+      </div>
+      <div class="auth-note">
+        Automated testing detects only part of accessibility barriers. Every report includes a manual-testing disclaimer and verification checklist.
+      </div>
+    </section>
+
+    <main id="main-content" class="auth-form-panel">
+      <div class="auth-card">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for cat, msg in messages %}
+              <div class="alert {% if cat == 'error' %}alert-error{% elif cat == 'success' %}alert-success{% else %}alert-info{% endif %}" role="status">
+                {{ msg }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+</body>
+</html>

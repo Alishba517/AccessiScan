@@ -1,0 +1,40 @@
+{% extends "auth_base.html" %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<h2>Create your account</h2>
+<p class="page-subtitle" style="margin-bottom:22px;">Passwords must be at least 10 characters and are stored securely as scrypt hashes.</p>
+
+{% if errors %}
+  <div class="alert alert-error" role="alert">
+    <div>
+      {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" action="{{ url_for('signup') }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="signup-name">Full name</label>
+    <input id="signup-name" name="name" type="text" class="input" autocomplete="name" required placeholder="Your name" value="{{ name_val }}">
+  </div>
+  <div class="field">
+    <label for="signup-email">Email</label>
+    <input id="signup-email" name="email" type="email" class="input" autocomplete="email" required placeholder="you@university.edu" value="{{ email_val }}">
+  </div>
+  <div class="field">
+    <label for="signup-password">Password</label>
+    <input id="signup-password" name="password" type="password" class="input" autocomplete="new-password" minlength="10" required>
+    <div class="field-hint">At least 10 characters.</div>
+  </div>
+  <div class="field">
+    <label for="signup-confirm">Confirm password</label>
+    <input id="signup-confirm" name="confirm_password" type="password" class="input" autocomplete="new-password" minlength="10" required>
+  </div>
+  <button type="submit" class="btn btn-accent btn-block">Create account</button>
+</form>
+
+<p style="text-align:center; margin-top:20px; font-size:13px;" class="muted">
+  Already have an account? <a href="{{ url_for('login') }}">Log in</a>
+</p>
+{% endblock %}

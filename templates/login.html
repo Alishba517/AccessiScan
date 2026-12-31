@@ -1,0 +1,27 @@
+{% extends "auth_base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<h2>Welcome back</h2>
+<p class="page-subtitle" style="margin-bottom:22px;">Sign in to run accessibility audits and review saved reports.</p>
+
+{% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('login') }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="login-email">Email</label>
+    <input id="login-email" name="email" type="email" class="input" autocomplete="email" required placeholder="you@university.edu" value="{{ email_val }}">
+  </div>
+  <div class="field">
+    <label for="login-password">Password</label>
+    <input id="login-password" name="password" type="password" class="input" autocomplete="current-password" required>
+  </div>
+  <button type="submit" class="btn btn-accent btn-block">Log in</button>
+</form>
+
+<p style="text-align:center; margin-top:20px; font-size:13px;" class="muted">
+  New here? <a href="{{ url_for('signup') }}">Create account</a>
+</p>
+{% endblock %}

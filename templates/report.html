@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Detailed report — {{ audit.website_name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Detailed report</h1>
+    <p class="page-subtitle mono-sm">{{ audit.final_url or audit.submitted_target }} · {{ audit.created_at | fmt_datetime }} · {{ viewports[audit.viewport].label }}</p>
+  </div>
+  <div class="action-row no-print">
+    <a href="{{ url_for('audit_results', audit_id=audit.id) }}" class="btn btn-outline btn-sm">Summary</a>
+    <a href="{{ url_for('export_audit', audit_id=audit.id, fmt='csv') }}" class="btn btn-outline btn-sm">CSV</a>
+    <a href="{{ url_for('export_audit', audit_id=audit.id, fmt='json') }}" class="btn btn-outline btn-sm">JSON</a>
+    <button type="button" class="btn btn-accent btn-sm" data-print-report>Print / Save PDF</button>
+  </div>
+</div>
+
+{% set band = audit.score | score_band %}
+{% set ring_color = 'var(--secondary)' if band == 'good' else ('var(--warning)' if band == 'warn' else 'var(--error)') %}
+<section class="card" style="display:flex; gap:20px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+  <div class="score-ring" style="--pct: {{ audit.score if audit.score is not none else 0 }}; --ring-color: {{ ring_color }};">
+    <div class="score-ring-inner">
+      <span class="score-ring-num">{{ audit.score if audit.score is not none else "—" }}</span>
+      <span class="score-ring-sub">of 100</span>
+    </div>
+  </div>
+  <div style="flex:1; min-width:240px;">
+    <h2 style="margin-bottom:4px;">{{ audit.website_name }}</h2>
+    <p class="muted" style="margin:0 0 8px;">
+      Automated-check score · <strong>{{ total_issues }}</strong> findings across {{ grouped_rules | length }} rule(s) ·
+      AI mode: <strong>disabled</strong> (showing built-in template explanations per FR-38).
+    </p>
+    <div class="action-row">
+      <span class="badge badge-critical">✕ Critical: {{ impact_counts.critical }}</span>
+      <span class="badge badge-serious">! Serious: {{ impact_counts.serious }}</span>
+      <span class="badge badge-moderate">! Moderate: {{ impact_counts.moderate }}</span>
+      <span class="badge badge-minor">Minor: {{ impact_counts.minor }}</span>
+      {% if audit.is_partial %}<span class="badge badge-warning">! Partial report</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="alert alert-info" role="note">
+  <span><strong>Important:</strong> Automated checks detect only part of accessibility barriers. Complete the manual testing checklist below before treating this page as accessible.</span>
+</div>
+
+{% if not_tested %}
+  <div class="alert alert-warning" role="status">
+    <div>
+      <strong>Not tested items:</strong>
+      <ul style="margin:4px 0 0; padding-left:18px;">
+        {% for note in not_tested %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Filter Bar (FR-43) -->
+<section class="card no-print" style="margin-bottom:16px;" aria-label="Filter issues">
+  <div class="filter-bar">
+    <div class="field">
+      <label for="filter-impact">Impact</label>
+      <select id="filter-impact" class="select">
+        <option value="all">All impacts</option>
+        <option value="critical">Critical</option>
+        <option value="serious">Serious</option>
+        <option value="moderate">Moderate</option>
+        <option value="minor">Minor</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-category">Category</label>
+      <select id="filter-category" class="select">
+        <option value="all">All categories</option>
+        {% for c in category_meta %}
+          <option value="{{ c.key }}">{{ c.short }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-type">Result type</label>
+      <select id="filter-type" class="select">
+        <option value="all">All result types</option>
+        <option value="violation">Violation</option>
+        <option value="needs_review">Needs review</option>
+        <option value="best_practice">Best practice</option>
+      </select>
+    </div>
+    <div id="filter-result-count" class="muted mono-sm" style="padding-bottom:10px; margin-left:auto;">
+      Showing {{ total_issues }} of {{ total_issues }} issues
+    </div>
+  </div>
+</section>
+
+<!-- Issue Cards -->
+{% if issues %}
+  {% for item in issues %}
+    <article class="issue-card {% if item.reviewed %}is-reviewed{% endif %}" data-issue-card data-impact="{{ item.impact }}" data-category="{{ item.category }}" data-type="{{ item.result_type }}">
+      <div class="issue-header">
+        <div>
+          <h3 style="margin-bottom:4px;">{{ item.title }}</h3>
+          <div class="mono-sm muted">
+            Rule: <strong>{{ item.rule_id }}</strong> · WCAG {{ item.wcag_ref }} ({{ item.wcag_level }}) · Source: {{ item.source }}
+          </div>
+        </div>
+        <div class="action-row">
+          <span class="badge badge-{{ item.impact }}">
+            {% if item.impact == 'critical' %}✕{% elif item.impact in ('serious', 'moderate') %}!{% else %}•{% endif %}
+            {{ item.impact }}
+          </span>
+          <span class="badge {% if item.result_type == 'violation' %}badge-failed{% elif item.result_type == 'needs_review' %}badge-review{% else %}badge-best_practice{% endif %}">
+            {{ item.result_type | replace('_', ' ') }}
+          </span>
+        </div>
+      </div>
+
+      <p style="margin:8px 0 4px;"><strong>Affected element:</strong> <code class="mono">{{ item.selector }}</code></p>
+      <p style="margin:4px 0;"><strong>Why it matters:</strong> {{ item.why_it_matters }}</p>
+      <p style="margin:4px 0;" class="muted"><strong>Who is affected:</strong> {{ item.affected_users }}</p>
+
+      {% if item.measured %}
+        <p style="margin:6px 0;" class="mono-sm muted">
+          <strong>Measured:</strong>
+          {% if item.measured.ratio is defined %}
+            contrast {{ item.measured.ratio }}:1 (requires {{ item.measured.required }}:1, fg {{ item.measured.foreground }} on bg {{ item.measured.background }}, {{ item.measured.font_size_px }}px)
+          {% elif item.measured.reason is defined %}
+            {{ item.measured.reason }}
+          {% elif item.measured.alt is defined %}
+            alt={{ item.measured.alt if item.measured.alt is not none else '(missing)' }}
+          {% elif item.measured.expected_level is defined %}
+            jumped from h{{ item.measured.previous_level }} to h{{ item.measured.level }} (expected h{{ item.measured.expected_level }})
+          {% elif item.measured.duplicate_id is defined %}
+            duplicate id="{{ item.measured.duplicate_id }}"
+          {% elif item.measured.placeholder is defined %}
+            placeholder="{{ item.measured.placeholder }}"
+          {% else %}
+            {{ item.measured }}
+          {% endif %}
+        </p>
+      {% endif %}
+
+      <div class="code-compare">
+        <div class="code-panel">
+          <div class="code-panel-head">Before (detected snippet)</div>
+          <pre><code>{{ item.snippet }}</code></pre>
+        </div>
+        <div class="code-panel code-panel-after">
+          <div class="code-panel-head">After (template guidance)</div>
+          {% if item.suggested_fix %}
+            <pre><code id="fix-code-{{ item.id }}">{{ item.suggested_fix }}</code></pre>
+          {% else %}
+            <pre><code>Inspect element manually against WCAG {{ item.wcag_ref }} guidance.</code></pre>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="template-note">
+        <strong>Template explanation (no AI):</strong> {{ item.guidance }}
+        <a href="{{ item.reference_url }}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">W3C reference ↗</a>
+      </div>
+
+      <div class="action-row no-print">
+        {% if item.suggested_fix %}
+          <button type="button" class="btn btn-outline btn-sm" data-copy-target="fix-code-{{ item.id }}">Copy corrected code</button>
+        {% endif %}
+        <button type="button" class="btn {% if item.reviewed %}btn-secondary{% else %}btn-accent{% endif %} btn-sm" data-review-issue="{{ item.id }}">
+          {% if item.reviewed %}Reviewed ✓{% else %}Mark as reviewed{% endif %}
+        </button>
+        <span class="mono-sm muted" style="margin-left:auto;" title="SHA-256 fingerprint for trend tracking">ID: {{ item.fingerprint[:10] }}</span>
+      </div>
+    </article>
+  {% endfor %}
+{% else %}
+  <div class="card empty-state">
+    <h3>No automated issues detected</h3>
+    <p class="muted" style="margin:8px 0 0;">Remember to complete the manual accessibility checklist below — automated checks do not guarantee conformance.</p>
+  </div>
+{% endif %}
+
+<!-- Manual Testing Checklist (FR-47) -->
+<section class="card" style="margin-top:24px;" aria-labelledby="manual-heading">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <h2 id="manual-heading" class="card-title" style="margin:0;">Manual testing checklist</h2>
+    <span id="checklist-save-status" class="mono-sm" style="color:var(--secondary);" aria-live="polite"></span>
+  </div>
+  <form id="manual-checklist-form" data-audit-id="{{ audit.id }}" class="checklist-grid">
+    {% for item in manual_checklist_items %}
+      <label class="checklist-item">
+        <input type="checkbox" name="{{ item.id }}" {% if manual_checklist.get(item.id) %}checked{% endif %}>
+        <span>
+          <strong style="display:block; color:var(--primary);">{{ item.label }}</strong>
+          <span class="muted" style="font-size:12px;">{{ item.detail }}</span>
+        </span>
+      </label>
+    {% endfor %}
+  </form>
+</section>
+{% endblock %}

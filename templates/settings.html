@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Settings and profile{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Settings and profile</h1>
+    <p class="page-subtitle">Manage your account, password, preferences, and stored audit data.</p>
+  </div>
+</div>
+
+<div class="equal-two-col">
+  <section class="card">
+    <h2 class="card-title">Profile</h2>
+    <form method="post" action="{{ url_for('settings') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="profile">
+      <div class="field">
+        <label for="profile-name">Full name</label>
+        <input id="profile-name" name="name" type="text" class="input" required value="{{ current_user.name }}">
+      </div>
+      <div class="field">
+        <label for="profile-email">Email</label>
+        <input id="profile-email" type="email" class="input" value="{{ current_user.email }}" disabled>
+      </div>
+      <div class="field">
+        <label for="profile-student-id">Student / Team ID</label>
+        <input id="profile-student-id" name="student_id" type="text" class="input input-mono" placeholder="e.g. f2024266541" value="{{ current_user.student_id or '' }}">
+      </div>
+      <button type="submit" class="btn btn-accent">Save profile</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Change password</h2>
+    <form method="post" action="{{ url_for('settings') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="password">
+      <div class="field">
+        <label for="pw-current">Current password</label>
+        <input id="pw-current" name="current_password" type="password" class="input" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="pw-new">New password</label>
+        <input id="pw-new" name="new_password" type="password" class="input" autocomplete="new-password" minlength="10" required>
+        <div class="field-hint">At least 10 characters.</div>
+      </div>
+      <button type="submit" class="btn btn-outline">Update password</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">AI recommendations</h2>
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+      <span class="badge badge-neutral">Disabled</span>
+      <span class="muted" style="font-size:13px;">No external AI provider configured yet</span>
+    </div>
+    <p class="muted" style="font-size:13px; margin:0;">
+      Per SRS Section 2.3 and FR-38, AccessiScan operates completely without AI using curated WCAG 2.2 AA explanations and deterministic before/after template fixes.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Notifications</h2>
+    <form method="post" action="{{ url_for('settings') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="notifications">
+      <label class="checklist-item" style="margin-bottom:10px;">
+        <input type="checkbox" name="notify_finish" {% if current_user.notify_finish %}checked{% endif %}>
+        <span>Notify me when an audit finishes</span>
+      </label>
+      <label class="checklist-item" style="margin-bottom:14px;">
+        <input type="checkbox" name="notify_weekly" {% if current_user.notify_weekly %}checked{% endif %}>
+        <span>Weekly summary digest</span>
+      </label>
+      <button type="submit" class="btn btn-outline btn-sm">Save preferences</button>
+    </form>
+  </section>
+</div>
+
+<section class="card" style="border-color:rgba(186,26,26,0.35);">
+  <h2 class="card-title" style="color:var(--error);">Danger zone — delete account &amp; data</h2>
+  <p class="muted" style="margin:0 0 14px;">Permanently removes your account, websites, audit runs, check logs, and findings (FR-08 cascade delete). This cannot be undone.</p>
+  <form method="post" action="{{ url_for('settings') }}" data-confirm="Permanently delete your AccessiScan account and all stored audits?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="delete_account">
+    <button type="submit" class="btn btn-danger-outline">Delete account permanently</button>
+  </form>
+</section>
+{% endblock %}

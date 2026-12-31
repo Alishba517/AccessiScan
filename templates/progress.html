@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Audit in progress{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Audit in progress</h1>
+    <p class="page-subtitle mono-sm">{{ audit.website_name }} · {{ viewports[audit.viewport].label }} · Audit #{{ audit.id }}</p>
+  </div>
+  {% if audit.status in ('queued', 'fetching', 'analyzing', 'aggregating') %}
+    <button type="button" class="btn btn-danger-outline btn-sm" id="cancel-audit-btn">Cancel audit</button>
+  {% endif %}
+</div>
+
+{% if audit.status == 'failed' %}
+  <div class="alert alert-error" role="alert">
+    <div>
+      <strong>Audit failed ({{ audit.error_code or 'ERROR' }})</strong><br>
+      {{ audit.error_message or 'The audit could not be completed.' }}
+      {% if audit.suggested_action %}<br><span>Suggested action: {{ audit.suggested_action }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="action-row">
+    <a href="{{ url_for('new_audit', url=audit.submitted_target if audit.source_type == 'url' else '') }}" class="btn btn-primary">Try again</a>
+    <a href="{{ url_for('new_audit', tab='upload') }}" class="btn btn-outline">Upload HTML file instead</a>
+  </div>
+{% elif audit.status == 'cancelled' %}
+  <div class="alert alert-info" role="status">
+    This audit was cancelled before completion.
+  </div>
+  <a href="{{ url_for('new_audit') }}" class="btn btn-primary">Start a new audit</a>
+{% else %}
+  <section class="card" id="progress-root" data-audit-id="{{ audit.id }}">
+    <div style="text-align:center; padding:12px 0 20px;">
+      <div id="progress-pct" class="kpi-value" style="font-size:40px; margin-bottom:10px;">{{ audit.progress_pct }}%</div>
+      <div class="progress-track" style="max-width:640px; margin:0 auto;">
+        <div class="progress-fill" id="progress-bar-fill" style="width: {{ audit.progress_pct }}%;"></div>
+      </div>
+      <p id="progress-stage" class="muted" style="margin:12px 0 0;">
+        {% if audit.status == 'queued' %}Queued — waiting for an available audit slot...
+        {% elif audit.status == 'fetching' %}Stage 1 of 3 — Fetching page and freezing snapshot...
+        {% elif audit.status == 'analyzing' %}Stage 2 of 3 — Running 6 worker threads toward barrier...
+        {% else %}Stage 3 of 3 — Barrier released. Merging findings &amp; scoring...{% endif %}
+      </p>
+      <div id="progress-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
+    <div id="worker-status-list" style="border-top:1px solid var(--outline-variant); padding-top:10px;">
+      {% for cat in categories %}
+        <div class="worker-row">
+          <div>
+            <strong>{{ cat.label }}</strong>
+            <div class="mono-sm muted" id="worker-meta-{{ cat.worker }}">worker-{{ cat.worker }}</div>
+          </div>
+          <span id="worker-badge-{{ cat.worker }}" class="badge {% if cat.worker_status == 'completed' %}badge-success{% elif cat.worker_status == 'running' %}badge-running{% elif cat.worker_status in ('failed', 'timed_out') %}badge-error{% else %}badge-neutral{% endif %}">
+            {{ cat.worker_status | replace('_', ' ') | upper }}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

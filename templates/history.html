@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Audit history{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Audit history</h1>
+    <p class="page-subtitle">Search past audits by URL, project name, or date, and compare repeated targets over time.</p>
+  </div>
+  <a href="{{ url_for('new_audit') }}" class="btn btn-accent">New Audit</a>
+</div>
+
+<section class="card">
+  <form method="get" action="{{ url_for('history') }}" class="filter-bar" role="search">
+    <div class="field" style="flex:1; min-width:220px;">
+      <label for="history-q">Search by URL, project, or date</label>
+      <input id="history-q" name="q" type="search" class="input" placeholder="e.g. example.org or 2026-12" value="{{ q }}">
+    </div>
+    <div class="field">
+      <label for="history-score">Score range</label>
+      <select id="history-score" name="score" class="select">
+        <option value="all" {% if band == 'all' %}selected{% endif %}>All scores</option>
+        <option value="good" {% if band == 'good' %}selected{% endif %}>85–100 (Strong)</option>
+        <option value="warn" {% if band == 'warn' %}selected{% endif %}>65–84 (Needs work)</option>
+        <option value="poor" {% if band == 'poor' %}selected{% endif %}>Below 65</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    {% if q or band != 'all' %}
+      <a href="{{ url_for('history') }}" class="btn btn-outline">Reset</a>
+    {% endif %}
+  </form>
+
+  {% if audits %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Website / Project</th>
+            <th>Date</th>
+            <th>Viewport</th>
+            <th>Score</th>
+            <th>Issues</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in audits %}
+            {% set sb = a.score | score_band %}
+            <tr>
+              <td>
+                <strong>{{ a.website_name }}</strong>
+                <div class="mono-sm muted">{{ a.submitted_target | short_target }}</div>
+              </td>
+              <td class="mono-sm tabular">{{ a.created_at | fmt_date }}</td>
+              <td class="mono-sm muted">{{ a.viewport }}</td>
+              <td class="tabular">
+                {% if a.score is not none %}
+                  <span class="badge badge-{{ sb }}">
+                    {% if sb == 'good' %}✓{% elif sb == 'warn' %}!{% else %}✕{% endif %}
+                    {{ a.score }}
+                  </span>
+                {% else %}
+                  <span class="badge badge-neutral">{{ a.status | upper }}</span>
+                {% endif %}
+              </td>
+              <td class="tabular">{{ a.issue_count }}</td>
+              <td>
+                <div class="action-row">
+                  {% if a.status in ('completed', 'completed_partial') %}
+                    <a href="{{ url_for('audit_report', audit_id=a.id) }}">View report</a>
+                  {% else %}
+                    <a href="{{ url_for('audit_progress', audit_id=a.id) }}">Details</a>
+                  {% endif %}
+                  <a href="{{ url_for('website_trend', website_id=a.ws_id) }}" class="muted" style="font-size:12px;">Trend</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <span class="muted mono-sm tabular">Page {{ page }} of {{ total_pages }} ({{ total }} total)</span>
+      <div class="action-row">
+        {% if page > 1 %}
+          <a href="{{ url_for('history', q=q, score=band, page=page-1) }}" class="btn btn-outline btn-sm">Previous</a>
+        {% endif %}
+        {% if page < total_pages %}
+          <a href="{{ url_for('history', q=q, score=band, page=page+1) }}" class="btn btn-outline btn-sm">Next</a>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p style="margin:0 0 12px;">No audits match your search.</p>
+      <a href="{{ url_for('new_audit') }}" class="btn btn-primary btn-sm">Run Audit</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

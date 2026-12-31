@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="page-subtitle">Welcome back, {{ current_user.name }}. All scores are automated-check scores — manual testing is still required.</p>
+  </div>
+  <a href="{{ url_for('new_audit') }}" class="btn btn-accent">Start new audit</a>
+</div>
+
+<section class="kpi-grid" aria-label="Key accessibility metrics">
+  <div class="kpi-card">
+    <div class="kpi-label">Websites audited</div>
+    <div class="kpi-value">{{ websites_count }}</div>
+    <div class="kpi-sub">Unique targets tracked</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average automated-check score</div>
+    <div class="kpi-value">{{ avg_score if avg_score is not none else "—" }}</div>
+    <div class="kpi-sub">{% if avg_score is not none %}Out of 100{% else %}No scored audits yet{% endif %}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Open issues (latest scans)</div>
+    <div class="kpi-value">{{ total_open_issues }}</div>
+    <div class="kpi-sub tabular">
+      {{ impact_totals.critical }} crit · {{ impact_totals.serious }} ser · {{ impact_totals.moderate }} mod
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Improved websites</div>
+    <div class="kpi-value">{{ improved_count }}</div>
+    <div class="kpi-sub">Higher score vs previous scan</div>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="card" aria-labelledby="trend-heading">
+    <h2 id="trend-heading" class="card-title">Recent automated-check scores</h2>
+    {% if chart_points %}
+      <div class="bar-chart" aria-hidden="true">
+        {% for pt in chart_points %}
+          <div class="bar-col">
+            <span class="bar-val">{{ pt.score }}</span>
+            <div class="bar-fill" style="height: {{ [pt.score, 4] | max }}%;" title="{{ pt.full_label }}: {{ pt.score }}/100 ({{ pt.date }})"></div>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="bar-labels" aria-hidden="true">
+        {% for pt in chart_points %}
+          <span class="bar-label" title="{{ pt.full_label }}">{{ pt.label }}</span>
+        {% endfor %}
+      </div>
+      <details style="margin-top:14px;">
+        <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--secondary);">View chart data table (accessible alternative)</summary>
+        <div class="table-wrap" style="margin-top:8px;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Target</th><th>Date</th><th>Automated-check score</th></tr>
+            </thead>
+            <tbody>
+              {% for pt in chart_points %}
+                <tr>
+                  <td>{{ pt.full_label }}</td>
+                  <td class="mono-sm tabular">{{ pt.date }}</td>
+                  <td class="tabular"><strong>{{ pt.score }}</strong> / 100</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {% else %}
+      <div class="empty-state">
+        <p style="margin:0 0 12px;">Run your first audit to see score trends here.</p>
+        <a href="{{ url_for('new_audit') }}" class="btn btn-primary btn-sm">Run Audit</a>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="cat-heading">
+    <h2 id="cat-heading" class="card-title">Open issues by category</h2>
+    {% for cat in cat_rows %}
+      <div class="cat-bar-row">
+        <span style="font-size:13px; color:var(--on-surface-variant);">{{ cat.label }}</span>
+        <div class="cat-bar-track" aria-hidden="true">
+          <div class="cat-bar-fill" style="width: {{ cat.pct if cat.count else 0 }}%;"></div>
+        </div>
+        <span class="cat-bar-count">{{ cat.count }}</span>
+      </div>
+    {% endfor %}
+    <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--surface-variant); font-size:12px;" class="muted tabular">
+      By impact: <strong>{{ impact_totals.critical }}</strong> critical ·
+      <strong>{{ impact_totals.serious }}</strong> serious ·
+      <strong>{{ impact_totals.moderate }}</strong> moderate ·
+      <strong>{{ impact_totals.minor }}</strong> minor
+    </div>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="recent-heading">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <h2 id="recent-heading" class="card-title" style="margin:0;">Recent audits</h2>
+    <a href="{{ url_for('history') }}" style="font-size:13px;">View all history</a>
+  </div>
+  {% if recent_audits %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Target</th>
+            <th>Source</th>
+            <th>Date</th>
+            <th>Automated score</th>
+            <th>Issues</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in recent_audits %}
+            {% set band = a.score | score_band %}
+            <tr>
+              <td><strong>{{ a.website_name }}</strong></td>
+              <td class="mono-sm muted">{{ a.source_type | upper }} · {{ a.viewport }}</td>
+              <td class="mono-sm tabular">{{ a.created_at | fmt_date }}</td>
+              <td class="tabular">
+                {% if a.score is not none %}
+                  <span class="badge badge-{{ band }}">
+                    {% if band == 'good' %}✓{% elif band == 'warn' %}!{% else %}✕{% endif %}
+                    {{ a.score }} / 100
+                  </span>
+                {% else %}
+                  <span class="muted">No score</span>
+                {% endif %}
+              </td>
+              <td class="tabular">{{ a.issue_count }}</td>
+              <td>
+                {% if a.status == 'completed' %}
+                  <span class="badge badge-completed">✓ Completed</span>
+                {% elif a.status == 'completed_partial' %}
+                  <span class="badge badge-warning">! Partial</span>
+                {% elif a.status == 'failed' %}
+                  <span class="badge badge-failed">✕ Failed</span>
+                {% elif a.status == 'cancelled' %}
+                  <span class="badge badge-neutral">Cancelled</span>
+                {% else %}
+                  <span class="badge badge-running">{{ a.status | upper }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if a.status in ('completed', 'completed_partial') %}
+                  <a href="{{ url_for('audit_report', audit_id=a.id) }}">View report</a>
+                {% elif a.status in ('queued', 'fetching', 'analyzing', 'aggregating') %}
+                  <a href="{{ url_for('audit_progress', audit_id=a.id) }}">View progress</a>
+                {% else %}
+                  <a href="{{ url_for('audit_results', audit_id=a.id) }}">Details</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p style="margin:0 0 12px;">You have not run any audits yet.</p>
+      <a href="{{ url_for('new_audit') }}" class="btn btn-accent">Start your first audit</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
